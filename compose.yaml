@@ -1,0 +1,36 @@
+name: tp5-keycloak
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:19.0.3
+    command: ["start-dev", "--import-realm", "--hostname-url=http://localhost:8080"]
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin-lab-only
+    ports: ["127.0.0.1:8080:8080"]
+    volumes:
+      - ./keycloak/bdcc-realm.json:/opt/keycloak/data/import/bdcc-realm.json:ro
+      - keycloak-data:/opt/keycloak/data
+  product-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      args: { MODULE: product-service }
+    environment:
+      KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/bdcc/protocol/openid-connect/certs
+    ports: ["127.0.0.1:8081:8081"]
+    depends_on: [keycloak]
+  customer-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      args: { MODULE: customer-service }
+    environment:
+      KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/bdcc/protocol/openid-connect/certs
+    ports: ["127.0.0.1:8082:8082"]
+    depends_on: [keycloak]
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:4200:80"]
+    depends_on: [product-service, customer-service]
+volumes:
+  keycloak-data:
