@@ -1,0 +1,505 @@
+{
+  "info": {
+    "name": "TP5 — OAuth2 OIDC Keycloak",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Exécuter dans l’ordre avec la stack Docker démarrée. Les mots de passe et secrets sont fictifs et réservés au laboratoire."
+  },
+  "variable": [
+    {
+      "key": "keycloak_url",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "api_url",
+      "value": "http://localhost:4200",
+      "type": "string"
+    },
+    {
+      "key": "realm",
+      "value": "bdcc",
+      "type": "string"
+    },
+    {
+      "key": "postman_client",
+      "value": "app-test",
+      "type": "string"
+    },
+    {
+      "key": "postman_secret",
+      "value": "app-test-secret-lab-only",
+      "type": "string"
+    },
+    {
+      "key": "service_secret",
+      "value": "app-test-secret-lab-only",
+      "type": "string"
+    },
+    {
+      "key": "username",
+      "value": "user1",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "1234",
+      "type": "string"
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "refresh_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "service_token",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 — Découverte OIDC",
+      "request": {
+        "method": "GET",
+        "url": "{{keycloak_url}}/realms/{{realm}}/.well-known/openid-configuration"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Endpoint de jetons du realm\", () => pm.expect(pm.response.json().token_endpoint).to.eql(pm.collectionVariables.get(\"keycloak_url\") + \"/realms/\" + pm.collectionVariables.get(\"realm\") + \"/protocol/openid-connect/token\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 — Mot de passe user1 (USER)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "password",
+              "type": "text"
+            },
+            {
+              "key": "client_id",
+              "value": "{{postman_client}}",
+              "type": "text"
+            },
+            {
+              "key": "client_secret",
+              "value": "{{postman_secret}}",
+              "type": "text"
+            },
+            {
+              "key": "username",
+              "value": "{{username}}",
+              "type": "text"
+            },
+            {
+              "key": "password",
+              "value": "{{password}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              " const data = pm.response.json();",
+              " pm.collectionVariables.set(\"access_token\", data.access_token);",
+              " if (data.refresh_token) pm.collectionVariables.set(\"refresh_token\", data.refresh_token);",
+              " const decode = token => JSON.parse(require(\"buffer\").Buffer.from(token.split(\".\")[1], \"base64\").toString(\"utf8\"));",
+              " const access = decode(data.access_token);",
+              " pm.test(\"Access JWT : issuer, audience, expiration\", () => { pm.expect(access.iss).to.eql(pm.collectionVariables.get(\"keycloak_url\") + \"/realms/\" + pm.collectionVariables.get(\"realm\")); pm.expect([].concat(access.aud)).to.include(\"microservices\"); pm.expect(access.exp).to.be.above(access.iat); });",
+              " console.log(\"Claims Access Token (démonstration locale)\", access);",
+              " if (data.refresh_token) console.log(\"Claims Refresh Token (démonstration locale)\", decode(data.refresh_token));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 — Produits avec access token",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_url}}/api/products",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{access_token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 — Clients avec access token",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_url}}/api/customers",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{access_token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 — ADMIN interdit à user1",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_url}}/api/products/admin",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{access_token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 — Renouveler et remplacer les deux tokens",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "refresh_token",
+              "type": "text"
+            },
+            {
+              "key": "client_id",
+              "value": "{{postman_client}}",
+              "type": "text"
+            },
+            {
+              "key": "client_secret",
+              "value": "{{postman_secret}}",
+              "type": "text"
+            },
+            {
+              "key": "refresh_token",
+              "value": "{{refresh_token}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              " const data = pm.response.json();",
+              " pm.collectionVariables.set(\"access_token\", data.access_token);",
+              " if (data.refresh_token) pm.collectionVariables.set(\"refresh_token\", data.refresh_token);",
+              " const decode = token => JSON.parse(require(\"buffer\").Buffer.from(token.split(\".\")[1], \"base64\").toString(\"utf8\"));",
+              " const access = decode(data.access_token);",
+              " pm.test(\"Access JWT : issuer, audience, expiration\", () => { pm.expect(access.iss).to.eql(pm.collectionVariables.get(\"keycloak_url\") + \"/realms/\" + pm.collectionVariables.get(\"realm\")); pm.expect([].concat(access.aud)).to.include(\"microservices\"); pm.expect(access.exp).to.be.above(access.iat); });",
+              " console.log(\"Claims Access Token (démonstration locale)\", access);",
+              " if (data.refresh_token) console.log(\"Claims Refresh Token (démonstration locale)\", decode(data.refresh_token));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 — Client credentials",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "client_credentials",
+              "type": "text"
+            },
+            {
+              "key": "client_id",
+              "value": "app-test",
+              "type": "text"
+            },
+            {
+              "key": "client_secret",
+              "value": "{{service_secret}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) pm.collectionVariables.set(\"service_token\", pm.response.json().access_token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 — Service account lit les produits",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_url}}/api/products",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{service_token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 — Sans token : 401",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_url}}/api/products"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 — Mot de passe user2 (ADMIN)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "password",
+              "type": "text"
+            },
+            {
+              "key": "client_id",
+              "value": "{{postman_client}}",
+              "type": "text"
+            },
+            {
+              "key": "client_secret",
+              "value": "{{postman_secret}}",
+              "type": "text"
+            },
+            {
+              "key": "username",
+              "value": "user2",
+              "type": "text"
+            },
+            {
+              "key": "password",
+              "value": "1234",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              " const data = pm.response.json();",
+              " pm.collectionVariables.set(\"access_token\", data.access_token);",
+              " if (data.refresh_token) pm.collectionVariables.set(\"refresh_token\", data.refresh_token);",
+              " const decode = token => JSON.parse(require(\"buffer\").Buffer.from(token.split(\".\")[1], \"base64\").toString(\"utf8\"));",
+              " const access = decode(data.access_token);",
+              " pm.test(\"Access JWT : issuer, audience, expiration\", () => { pm.expect(access.iss).to.eql(pm.collectionVariables.get(\"keycloak_url\") + \"/realms/\" + pm.collectionVariables.get(\"realm\")); pm.expect([].concat(access.aud)).to.include(\"microservices\"); pm.expect(access.exp).to.be.above(access.iat); });",
+              " console.log(\"Claims Access Token (démonstration locale)\", access);",
+              " if (data.refresh_token) console.log(\"Claims Refresh Token (démonstration locale)\", decode(data.refresh_token));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 — ADMIN autorisé à user2",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_url}}/api/products/admin",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{access_token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 — Client confidentiel sans secret : refus",
+      "request": {
+        "method": "POST",
+        "url": "{{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "password",
+              "type": "text"
+            },
+            {
+              "key": "client_id",
+              "value": "app-test",
+              "type": "text"
+            },
+            {
+              "key": "username",
+              "value": "user1",
+              "type": "text"
+            },
+            {
+              "key": "password",
+              "value": "1234",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"unauthorized_client (Keycloak 19)\", () => pm.expect(pm.response.json().error).to.eql(\"unauthorized_client\"));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

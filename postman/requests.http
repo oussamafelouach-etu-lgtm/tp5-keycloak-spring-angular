@@ -1,0 +1,42 @@
+@issuer = http://localhost:8080/realms/bdcc
+@client = app-test
+@secret = app-test-secret-lab-only
+
+### Découverte OpenID Connect
+GET {{issuer}}/.well-known/openid-configuration
+
+### Mot de passe (configuration finale : client confidentiel)
+POST {{issuer}}/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&client_id={{client}}&client_secret={{secret}}&username=user1&password=1234
+
+> {% client.global.set("access_token", response.body.access_token); client.global.set("refresh_token", response.body.refresh_token); %}
+
+### Lecture autorisée
+GET http://localhost:4200/api/products
+Authorization: Bearer {{access_token}}
+
+### ADMIN refusé à user1
+GET http://localhost:4200/api/products/admin
+Authorization: Bearer {{access_token}}
+
+### Renouvellement
+POST {{issuer}}/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token&client_id={{client}}&client_secret={{secret}}&refresh_token={{refresh_token}}
+
+> {% client.global.set("access_token", response.body.access_token); client.global.set("refresh_token", response.body.refresh_token); %}
+
+### Client Credentials
+POST {{issuer}}/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&client_id={{client}}&client_secret={{secret}}
+
+### Mot de passe sans secret : 401 tant que app-test est confidentiel
+POST {{issuer}}/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&client_id={{client}}&username=user1&password=1234
