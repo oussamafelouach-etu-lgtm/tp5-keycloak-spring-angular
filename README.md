@@ -25,16 +25,23 @@ La première partie reprend les sous-titres fournis de la vidéo : realm **bdcc*
 
 ## Aperçu
 
-**Avec user2 : lecture des données et accès ADMIN autorisé.**
+Captures prises le 27 décembre 2026 sur l’application lancée avec Docker Compose.
 
-![Interface Angular avec user2 et accès administrateur autorisé](captures/user2-200.jpg)
+**1. Connexion centralisée sur Keycloak, realm bdcc.**
 
-<details>
-<summary>Voir le refus de l’accès ADMIN pour user1</summary>
+![Page de connexion Keycloak du realm bdcc](captures/connexion-keycloak.jpg)
+
+**2. user1 (USER) : lecture des deux services, HTTP 200.**
+
+![Interface Angular avec user1 : produits et clients chargés](captures/user1-donnees-200.jpg)
+
+**3. user1 (USER) : accès ADMIN refusé, HTTP 403.**
 
 ![Interface Angular : accès administrateur refusé pour user1](captures/user1-403.jpg)
 
-</details>
+**4. user2 (USER, ADMIN) : accès ADMIN autorisé, HTTP 200.**
+
+![Interface Angular avec user2 et accès administrateur autorisé](captures/user2-200.jpg)
 
 ## Sommaire
 
